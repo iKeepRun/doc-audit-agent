@@ -1,0 +1,31 @@
+# Environment
+.env
+.env.local
+.env.*.local
+
+# Secrets
+*.key
+*.pem
+
+# Generated artifacts (keep only reports, not source)
+artifacts/reports/*
+!artifacts/reports/.gitkeep
+
+# Dependencies
+node_modules/
+vendor/
+__pycache__/
+*.pyc
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Claude Code (keep settings, ignore local cache)
+.claude/*/cache/

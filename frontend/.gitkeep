@@ -1,0 +1,4 @@
+# Frontend code lives here.
+# This directory is reserved for frontend code (components, pages, build artifacts).
+# Do NOT add backend business logic or database migrations in this directory.
+# Initial scaffolding is intentionally empty — code generation starts in Stage 09_前端实现计划.

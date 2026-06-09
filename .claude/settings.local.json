@@ -1,0 +1,29 @@
+{
+  "globalSettings": {
+    "permissions": {
+      "bash": "allowed",
+      "tools": {
+        "Bash": "allowed",
+        "Edit": "allowed",
+        "Write": "allowed",
+        "Read": "allowed",
+        "Glob": "allowed",
+        "Grep": "allowed"
+      }
+    }
+  },
+  "userSettings": {
+    "permissions": {
+      "tools": {
+        "Bash": "allowed",
+        "Edit": "allowed",
+        "Write": "allowed",
+        "Read": "allowed",
+        "Glob": "allowed",
+        "Grep": "allowed",
+        "WebFetch": "allowed",
+        "WebSearch": "allowed"
+      }
+    }
+  }
+}

@@ -1,0 +1,8 @@
+# Backend code lives here.
+# This directory is reserved for backend services, APIs, domain models, and DB schema.
+# Do NOT add static frontend assets or UI components in this directory.
+# Initial scaffolding is intentionally empty — code generation starts in Stage 10_后端实现计划.
+#
+# When the first backend code lands, it must:
+#   - use `.env` for all env-specific config (never hard-code secrets/URLs)
+#   - use `uv` for virtual environment & dependency management (pyproject.toml is the source of truth)
