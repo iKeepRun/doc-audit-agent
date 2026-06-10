@@ -1,4 +1,10 @@
 {
+  "permissions": {
+    "allow": [
+      "mcp__tavily__tavily_search",
+      "mcp__docs-langchain__search_docs_by_lang_chain"
+    ]
+  },
   "globalSettings": {
     "permissions": {
       "bash": "allowed",

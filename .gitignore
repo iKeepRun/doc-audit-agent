@@ -6,6 +6,7 @@
 # Secrets
 *.key
 *.pem
+.mcp.json
 
 # Generated artifacts (keep only reports, not source)
 artifacts/reports/*
