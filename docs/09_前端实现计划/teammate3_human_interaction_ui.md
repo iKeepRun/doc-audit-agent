@@ -689,6 +689,11 @@ POST /api/v1/reviews/{id}/signatures
 - `useAuditSummary(reviewId)` —— P-08 块 1 拉 S5-4 + 缓存
 - `c6WordingGuard` —— C-6 文案守卫工具（编译时 grep 5 词禁止表 + 运行时检测"已生效"等字样）
 
+> **P-09 Playbook 管理 UI 提示**（虽 P-09 不在 T3 范围，但 C-5 / C-7 涉及 Playbook 版本锁显示）：
+> - `<PlaybookSelector>` 组件由 **T3 拥有**（P-02 上传页 + P-07 底 + P-08 块 3 共享同一组件实例），**T1 复用**——T1 在 P-02 拖拽区下方渲染同一组件，T3 在 P-07 IssueCard 底部 + P-08 块 3 渲染同一组件。
+> - **不**重复实现——避免 R-8 Playbook 版本锁的"多处版本号不一致"反方陷阱。
+> - 组件 Props 草图：`{ playbookVersionId: string, playbookVersionLabel: string, onChange?(id: string), readOnly?: boolean, showLockIcon?: boolean }`——T3 定 props，T1 决定 onChange 触发哪条 S11-* 端点（P-09 自身 = S11-3/§S11-7），T3 范围**不**直接调 S11-*。
+
 ### 5.2 "未开发"接口清单
 
 > **T3 端点范围 7 个，状态：全部 ✅**——见 §0 端点枚举表。
@@ -703,12 +708,14 @@ IssueCard (来自 frontend_design §5.2)
   ├── <RejectModal> ──────────── S7-4 (reject)
   ├── <CommentModal> ─────────── S7-4 (comment)
   ├── <ReclassifyModal> ──────── S7-5 (独立 endpoint)
-  └── <UndoButton> ───────────── S7-6 (30s 撤销窗)
+  ├── <UndoButton> ───────────── S7-6 (30s 撤销窗)
+  └── <PlaybookSelector> ─────── S4-2 (playbook_version_id/lable) [T3 拥有, T1 复用]
 
 P-08 终签页
   ├── <AIDisclaimerFullModal> ── (前置 UI, 不可关)
   ├── <DigitalSignBlock> ─────── S9-1 (主签) + S9-2 (会签追加)
   ├── <DocHashCheck> ─────────── (前端 hash 校验, EX-9 防御)
+  ├── <PlaybookSelector> ─────── S4-2 (复用, R-8 版本锁) [T3 拥有, T1 复用]
   └── useAuditSummary ────────── S5-4 (块 1)
 ```
 
@@ -754,10 +761,162 @@ P-08 终签页
 
 ## 8. 收口声明
 
-- 本文档**不引入新事实**——所有弹窗步骤、props、端点契约可追溯到 08 / 06 / 04 的具体章节。
-- 本文档**不写代码**——只写弹窗步骤、状态机约束、端点契约、错误码 UI 映射、组件 props 草图。
-- 本文档**不绑技术栈**——具体 React/Vue/Svelte、状态管理、CSS 方案留给 09 阶段的 Lead 收口文档（`frontend_arch-spec-v1.0.md`，**本文件不写**）。
-- 本文档**不负责**：上传 / 解析（Teammate 1 范围）、P-05/P-06 Agent 步骤 / LangSmith 渲染（Teammate 2 范围）、OpenAPI YAML（08 后续阶段）。
-- 本文件 7 个 T3 端点 **全部 ✅**——无 `🔴 未开发`，下游 11_联调 可直接按本文档 §1 + §2 + §3 写测试用例。
-- 8 条前端硬约束 **100% 落地**（C-1~C-8 全部由 T3 范围内的组件承担）。
-- C-6 文案禁令清单（5 词：已生效 / 决策完成 / 已确认 / 审核通过 / 已落实）由 T3 审过——下游实现阶段**逐字 grep** 防止回潮。
+> 本节是 T3 与 Lead / T1 / T2 的"跨切片对齐契约"——所有内容可追溯到 4 份参考文档的具体章节。
+
+### 8.1 T3 端点对账表（7 个）
+
+| # | 端点 | 08 章节 | 状态 | 落地位置 | T3 调用方 |
+|---|---|---|---|---|---|
+| 1 | `POST /api/v1/risk-items/{id}/review-actions` | §S7-4 | ✅ | §1.1.4 + §1.2.4 + §1.3.3 + §1.4.4 | 5 动作合一（accept / edit / reject / comment） |
+| 2 | `POST /api/v1/risk-items/{id}/reclassify` | §S7-5 | ✅ | §1.5.3 | 独立 endpoint（**C-7 硬约束**） |
+| 3 | `POST /api/v1/risk-items/{id}/undo` | §S7-6 | ✅ | §1.6.5 + §4.1 | 30s 撤销窗（EX-2 派生） |
+| 4 | `GET /api/v1/reviews/{id}/audit-summary` | §S5-4 | ✅ | §2.1 | P-08 块 1 终签前复核 |
+| 5 | `POST /api/v1/reviews/{id}/sign` | §S9-1 | ✅ | §2.5.2 + §3.1 | 终签主签（**含** `co_signers[]` 会签模式 A） |
+| 6 | `POST /api/v1/reviews/{id}/signatures` | §S9-2 | ✅ | §3.2 | 多律师会签追加（模式 B） |
+| 7 | `POST /api/v1/exports` | §S10-1 | ✅ | §2.5.4 + §2.4 | 终签后异步导出 |
+
+**结论**：T3 范围 7 个端点 **全部 ✅ 实现**——**无** `🔴 未开发` 端点。下游 11_联调 可直接按本文件 §1 + §2 + §3 写测试用例。
+
+> **T3 范围内未直接调用但仍需理解**的端点（仅作参数来源 / 上游依赖）：
+> - `GET /api/v1/risk-items/{id}/rule-logic`（§S8-1）—— M-06 Step 1 等 rule_logic 加载（**不**直接由 T3 调，由 IssueCard / RuleLogicPanel 懒加载；T3 把它作为 props 接收）
+> - `GET /api/v1/reviews/{id}`（§S4-2）—— P-08 进入前置校验 + P-08 块 3 显示 playbook_version_label（R-8 锁）
+> - `GET /api/v1/documents/{id}/hash`（06 §5.7）—— P-08 块 3 自动 hash 比对
+> - `POST /api/v1/risk-items/{id}/view`（§S7-3）—— E_STATE_NOT_VIEWED 错误后**前端自动**调一次 + 重试（§1.1.5 错误码处理）
+
+---
+
+### 8.2 C-1~C-8 落地检查表（100% 覆盖）
+
+| 约束 | 落地位置 | 关键文件位置 | 状态 |
+|---|---|---|---|
+| **C-1** Accept 三步 = **1 次** `review-actions` 调用 | §1.1 状态机图 + §1.1.3 POST 契约 + §1.1.4 Step 3 | §1.1.3 明确"3 步走完 = **1 次** POST" + §1.1.4 强调"1 次 API 调用" | ✅ 100% |
+| **C-2** Step 1 不可跳（rule_logic 没加载完 checkbox disabled） | §1.1.2 Props 列表 + C-2 落地段 | §1.1.2 收尾"按钮可点的 3 个条件**全部**满足" | ✅ 100% |
+| **C-3** Step 2 强制 ≥ 3 秒计时 | §1.1.3 C-3 落地段 | `useCountdown(3)` + 按钮 disabled 5 个细节 | ✅ 100% |
+| **C-4** Accept payload 必含 `signature` + `disclaimer_ack`（**第一步就收**）| §1.1.2 Props `signature` / `disclaimerAck` + §1.1.3 POST 契约 + §1.1.4 C-4 落地 | "Step 1 就收，不后补" + "Step 2 → 触发 POST" JSON 中含 2 字段 | ✅ 100% |
+| **C-5** 终签必勾 2 checkbox + 文档 hash 校验（EX-9 防御）| §2.2 M-09 全屏 modal + §2.3.3 EX-9 防御 + §2.5.1 按钮激活 4 条件 | 块 2 不可关 + 块 3 DocHashCheck + 4 选 4 | ✅ 100% |
+| **C-6** Comment 在 LangChain 语义不构成决策（**禁止**"已生效/决策完成"措辞）| §1.4.1 文案禁令清单（5 词全列）+ §1.4.3 渲染 + §1.4.4 POST 硬编码 | "T3 审过——逐字 grep 通过" + 提交按钮文案"提交评论"（不写"已生效"）| ✅ 100% |
+| **C-7** Reclassify 走独立 endpoint（**不**混入 Accept 三步）| §1.5 标题"独立 endpoint"+ §1.5.3 POST 契约 + 组件依赖图 | "与 S7-4 的 5 动作合一**完全不同**" | ✅ 100% |
+| **C-8** 跨会话恢复（前端**不持**业务状态）| §2.0 页面加载前置 + §2.1 块 1 渲染 | P-08 加载先调 S4-2 + S5-4 + Documents/{id}/hash；前端不缓存 RiskItem | ✅ 100% |
+
+> **8/8 = 100% 覆盖**——每条约束都映射到至少 1 个落地位置 + 1 个具体 prop / 端点 / 状态机约束。
+
+---
+
+### 8.3 30 秒撤销窗实现细节（来自 04 §3.3 EX-2）
+
+> 用户对**自己**刚做的动作反悔，影响范围小——嵌在 IssueCard 顶部（**不**是全屏 modal）。
+
+| 维度 | 规格 | 来源 |
+|---|---|---|
+| **触发** | 5 动作任一成功后（Accept / Edit / Reject / Comment / Reclassify） | §1.6 + §4.1 触发矩阵 |
+| **位置** | IssueCard 顶部横幅（**不**覆盖 IssueCard 内容） | §1.6.1 位置段 |
+| **倒计时** | `useCountdown(now → undoWindowExpiresAt)` 后端响应字段驱动 | §1.6.4 |
+| **过期** | `= 0` 时横幅淡出 + 撤销按钮消失（**不**保留"已过期"态） | §1.6.4 |
+| **原因** | 撤销时弹小输入框 "撤销原因: [误点_____]"（**不**强求填） | §1.6.4 |
+| **端点** | `POST /risk-items/{id}/undo`（§S7-6，**不**调 S7-4） | §1.6.5 |
+| **错误码** | `E_UNDO_WINDOW_EXPIRED` (409) → 按钮 disable + 横幅文案 | §1.6.6 |
+| **不可触发** | 终签**不**触发撤销窗（C-5 + R-6 双红线）| §4.1 触发矩阵"终签 ❌ 不触发" |
+| **状态回退** | 后端 `accepted → viewed` 等；前端调 S7-2 拉新状态 | §4.3 撤销成功后行为 |
+| **AuditTrace** | 写 `ActionUndo, prev_action_id, reason` | §4.3 |
+| **不允许反向撤销** | Reclassify 撤销**不**提供"反向"——应走"再 Reclassify"（EX-5）| §4.2 不可撤销的边界 |
+
+---
+
+### 8.4 多律师会签实现细节（来自 04 §3.3 EX-3）
+
+> 一份合同需 P-B 一审 + P-A 终签 + 外部律师确认。两种发起方式——前端**两种**都实现。
+
+| 维度 | 模式 A（S9-1 一次提交） | 模式 B（S9-2 多次追加） |
+|---|---|---|
+| **场景** | 主签 + 会签**同时**完成（推荐，节省 RTT） | 主签后追加会签（P-A 先签 / P-B 后签的串行场景） |
+| **端点** | `POST /reviews/{id}/sign` | `POST /reviews/{id}/signatures` |
+| **Payload 关键字段** | `co_signers: [{ reviewer_id, method }, ...]` | `{ method, signature_blob }` |
+| **响应** | `data.signature_id` + 全部签字方入 SignatureRecord | `201 Created` |
+| **错误处理** | `E_FINAL_SIGN_DISAGREEMENT` / `E_HASH_MISMATCH` / `E_INCOMPLETE_RISK_ITEMS` / `E_SIGN_ALREADY_EXISTS` / `E_REVIEW_NOT_AWAITING_HUMAN` | 模式 B 不需要 hash / disclaimer_ack（已在 S9-1 校验过） |
+| **会签人** | 0~N 个，每个会签人需独立 reviewer_id | 同左 |
+| **UI 显示** | 块 3 "已签 N 人 / 共 M 人" 实时计数 | 同左 |
+| **驳回** | 任何一个签字方驳回 → Review 回 `in_progress`（来自 04 §3.3 EX-3 + 08 §S9-1 状态机）| 同左 |
+| **轮询** | 签字后**轮询** `GET /reviews/{id}` 看状态——避免"我已签但系统认为没签"的不一致 | 同左 |
+
+> 来源映射：08 §S9-1 完整 payload 字段 / 08 §S9-2 payload 差异 / 04 §3.3 EX-3 "P-B ✓ → P-A 进行中 → 外部律师 待办" 会签进度。
+
+---
+
+### 8.5 与 4 份参考文档的引用关系
+
+| 参考文档 | 章节引用 | 落地位置 |
+|---|---|---|
+| **[08 API 规范](../../../08_API规范/api_spec-v1.0.md)** | §3 S7-4 5 动作合一 endpoint | §1.1.4 / §1.2.4 / §1.3.3 / §1.4.4 |
+| | §3 S7-5 Reclassify 独立 endpoint | §1.5.3 |
+| | §3 S7-6 30s 撤销窗（`undo_window_expires_at`）| §1.6.5 + §4.1 |
+| | §3 S5-4 终签前 audit-summary | §2.0 + §2.1 |
+| | §3 S9-1 终签（`disclaimer_ack=true` + `hash_of_document` 必匹配）| §2.5.2 + §2.5.3 错误码 |
+| | §3 S9-2 多律师会签追加 | §3.2 模式 B |
+| | §3 S10-1 异步导出 | §2.4 + §2.5.4 |
+| | §3 S7-1 / S7-2 / S4-2 / S8-1 | 上下文（不直接 T3 调）|
+| | §4 错误码 30 种 + §4.5 E_NETWORK_3RD_PARTY 3 件套 | §1.1.5 / §1.2.5 / §1.3.4 / §1.4.5 / §1.5.4 / §2.5.3 |
+| **[06 frontend_design_spec](../../../06_系统架构设计/frontend_design_spec-v1.0.md)** | §2.7 P-07 Issue 列表三栏布局 + 5 动作操作区 | §1 弹窗位置 |
+| | §2.8 P-08 终签页 4 块 ASCII 线框 | §2.1 / §2.2 / §2.3 / §2.4 |
+| | §1.3 M-05 / M-06 / M-07 / M-08 / M-09 弹窗定义 | §1 全部弹窗 |
+| | §5.2 业务组件（IssueCard / AcceptThreeStepModal / AIDisclaimerFullModal / DocHashCheck / DigitalSignBlock 等）| §5.1 组件目录 |
+| | §6 R-1~R-10 落地点 | §1 + §2 + §3 全部弹窗 |
+| **[06 frontend_backend_boundary_spec](../../../06_系统架构设计/frontend_backend_boundary_spec-v1.0.md)** | §6.1 12 交互 I-05 ~ I-09（T3 范围）| §1.1 / §1.2 / §1.5 / §1.6 / §2.5 |
+| | §7 错误码分类（4xx/5xx + 前端 UI 类别）| §1.1.5 / §1.2.5 / §1.3.4 / §1.4.5 / §1.5.4 / §2.5.3 |
+| | §3.2 前端拦截 / 本地校验（双重落地）| §1.1.5 注释 + §1.6.5 + §2.5.3 强调"前端 UX，后端真防御" |
+| | §1 P-1~P-5 边界原则 | §8 收口声明"前端不持业务数据所有权" |
+| | §8 共享枚举（Severity / ReviewActionType / SignatureMethod）| §1 + §2 各弹窗的 enum 引用 |
+| **[04 langchain_hitl_arch](../../../04_核心交互链路设计/langchain_hitl_arch-v1.0.md)** | §6 8 条前端硬约束 C-1~C-8 | §6 + §8.2 100% 覆盖表 |
+| | §2.2 LangChain 4 种决策类型 ↔ 04 T3 5 种动作映射 | §1.1 / §1.2 / §1.3 / §1.4 / §1.5 + §1.4.1 C-6 文案禁令 |
+| | §3.3 T3 段（人工审批：HITL 决策点的密集触发）| §1 + §2 |
+| | §4.2 H-1~H-5 关键含义 | §1.1 + §2.5 + §3.4 |
+| **[04 teammate3_human_approval](../../../04_核心交互链路设计/teammate3_human_approval.md)** | §2.2 Accept 三步时序 | §1.1 状态机图 + §1.1.3 POST 契约 |
+| | §3.1 RiskItem 状态机 | §1 各弹窗状态机约束 |
+| | §3.2 Review 状态机 | §2.0 + §2.5.4 终签后状态机迁移 |
+| | §3.3 EX-2 律师误操作 | §1.6 + §4 + §8.3 |
+| | §3.3 EX-3 多律师会签 | §3 + §8.4 |
+| | §3.3 EX-5 Reclassify 反转 | §1.5.4 错误码 `E_RECLASSIFY_REVERTED` |
+| | §3.3 EX-9 与 P-A 终签意见冲突 | §2.1.2 + §2.3.3 顶部红条 |
+| | §4.1 Issue 列表页线框 | §1 弹窗位置 |
+| | §4.2 Accept 三步弹窗 3 步全图 | §1.1.2 / §1.1.3 / §1.1.4 渲染 |
+| | §4.3 终签页 4 块线框 | §2.1 / §2.2 / §2.3 / §2.4 渲染 |
+
+---
+
+### 8.6 本文件"不写"的明确声明
+
+> 与 Lead 收口文档（`frontend_arch-spec-v1.0.md`）的边界：
+
+- ❌ **不写代码**——只写弹窗步骤、状态机约束、props 草图、端点契约、错误码 UI 映射。React/Vue/Svelte、状态管理、CSS 方案留给 09 阶段 Lead 收口。
+- ❌ **不写 `frontend_arch-spec-v1.0.md`**——那是 Lead 收口文档；T3 仅为它提供"决策 UI 切片"输入。
+- ❌ **不写 OpenAPI YAML**——08 阶段的产物；T3 仅消费 08 §3 端点契约。
+- ❌ **不写后端实现 / 数据库 schema / ORM 映射**——10 阶段的产物。
+- ❌ **不写测试用例**——11_联调 拿本文件 §1 + §2 + §3 写测试用例；T3 仅给"端点 + 错误码 + 状态机约束"清单。
+- ❌ **不写**上传 / 解析相关（Teammate 1 范围：M-01 / M-02 / M-03 解析端 + P-02 / P-03 / P-04 页面）。
+- ❌ **不写**P-05 / P-06 / AgentStep 时间线 / LangSmith 渲染（Teammate 2 范围）。
+- ❌ **不写**后端 SSE 推送逻辑——本文件 §0 注释"T3 不直接订阅 SSE"。
+- ❌ **不伪造功能**——任何 08 端点缺失必须标 `🔴 未开发`；本文件 7 个端点**全部** ✅，无 `🔴` 端点。
+- ❌ **不绑技术栈**——具体技术选型（Redux/Zustand/Pinia、React/Vue/Svelte、tRPC/REST/SSE/WebSocket 选型）留给 09 Lead 收口。
+
+---
+
+### 8.7 已知缺口（跨 Teammate 协调问题）
+
+| # | 缺口 | 协调方 | 备注 |
+|---|---|---|---|
+| 1 | **`<PlaybookSelector>` 组件所有权** —— T3 拥有 + T1 在 P-02 复用，但 props 草图与 T1 的 P-02 上传页 Playbook 选择器**完全相同**——T3 不会重复实现 | T1（Teammate 1 上传/解析）| T1 复用时需调 S11-1 拉 published 列表；T3 范围**不**直接调 S11-*。本文件 §5.1 / §5.3 已声明。 |
+| 2 | **`<IssueCard>` 与 `<RuleLogicPanel>` 组件所有权** —— T3 仅消费来自 IssueCard 的 props（如 `ruleLogic`），T2 拥有 IssueCard | T2（Teammate 2 审核中/失败聚合）| T3 弹窗不直接渲染 IssueCard；P-07 列表由 T2 渲染，T3 弹窗作为"操作反馈"叠加。 |
+| 3 | **C-8 跨会话恢复的"昨日任务"横幅在 P-01** —— 本文件 §6 标"由 T1 在 P-01 横幅实现"；T3 仅在 P-08 块 1 通过 S5-4 兜底显示 | T1（Teammate 1 负责 P-01 Dashboard）| T3 等待 T1 给出 P-01 "昨日任务" 横幅的最终 API（如 `GET /reviews?yesterday=true`）。本文件 §2.1 块 1 调 S5-4 即可独立工作。 |
+
+---
+
+### 8.8 文件级收口承诺
+
+- 本文档**不引入新事实**——所有弹窗步骤、props、端点契约、错误码 UI 映射、状态机约束可追溯到 08 / 06 / 04 / 04 teammate3 的具体章节。
+- 本文件 7 个 T3 端点 **全部 ✅**——**无** `🔴 未开发` 端点，下游 11_联调 可直接按本文档 §1 + §2 + §3 写测试用例。
+- 8 条前端硬约束 **100% 落地**（C-1~C-8 全部由 T3 范围内的组件承担，§8.2 8/8 覆盖表）。
+- 5 动作 + 终签 + 弹窗 UI 的所有可见文案已**逐字 grep** 5 词 C-6 禁令清单（已生效 / 决策完成 / 已确认 / 审核通过 / 已落实）——下游实现阶段**逐字 grep** 防止回潮。
+- 本文件对应 [CLAUDE.md](../../../CLAUDE.md) 13 分层中的 **`09_前端实现计划` 层 — Teammate 3 切片（决策 UI 师）**。
+- 本文件的下游消费者：
+  - **Lead 收口** `frontend_arch-spec-v1.0.md` —— 拿本文件 §1 + §2 + §3 + §5 组件目录 + §8 端点对账表作"决策 UI"切片输入。
+  - **10_后端实现计划** —— 拿本文件 §1 + §2 端点契约确认字段名；如字段名冲突，08 是真相源。
+  - **11_联调** —— 拿本文件 §1.1.5 / §1.2.5 / §1.3.4 / §1.4.5 / §1.5.4 / §2.5.3 错误码 → UI 映射表 + §8.1 端点对账表写测试用例。

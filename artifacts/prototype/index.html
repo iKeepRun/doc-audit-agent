@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Doc Audit Agent — UI 原型 v1.0</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ctext y='14' font-size='14'%3E%E2%9A%96%3C/text%3E%3C/svg%3E">
+</head>
+<body>
+  <!-- ============================================================
+       APP SHELL
+       R-3 必留 AuditTrace → <FooterTrace> 永远可见
+       R-6 签章红线 → <AIDisclaimerBar> 永远可见
+       04 §6 C-8 跨会话恢复 → P-01 横幅（由 app.js 渲染）
+       ============================================================ -->
+  <div id="app">
+    <!-- AIDisclaimerBar R-6 永远可见 -->
+    <div class="ai-disclaimer" role="alert" aria-live="polite">
+      <span class="ai-disclaimer__icon">⚠️</span>
+      <span class="ai-disclaimer__text">
+        <strong>AI 审核意见仅供参考，不构成法律意见或最终决策依据。</strong>
+        <span class="ai-disclaimer__meta">R-6 红线 · 必须人工复核</span>
+      </span>
+    </div>
+
+    <!-- AppHeader（仅非 P-01 / 非弹窗时显示）-->
+    <header id="app-header" class="app-header" hidden>
+      <div class="app-header__inner">
+        <a class="app-header__brand" href="#/">
+          <span class="app-header__logo">⚖️</span>
+          <span class="app-header__name">Doc Audit Agent</span>
+        </a>
+        <nav class="app-header__nav" id="main-nav">
+          <a href="#/" data-nav="home">首页</a>
+          <a href="#/upload" data-nav="upload">上传</a>
+          <a href="#/history" data-nav="history">历史</a>
+          <a href="#/playbook" data-nav="playbook">Playbook <span class="tag-warn">未开发</span></a>
+          <a href="#/export" data-nav="export">审计导出</a>
+          <a href="#/notifications" data-nav="notifications">
+            通知 <span class="badge badge--danger" id="notif-badge">3</span>
+          </a>
+        </nav>
+        <div class="app-header__user">
+          <span class="persona-chip persona-chip--p_b">P-B</span>
+          <span class="user-name">张律师</span>
+          <button class="btn btn--ghost btn--sm" title="未开发：SSO 登录" disabled>SSO</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- 路由出口 -->
+    <main id="page-body" class="page-body"></main>
+
+    <!-- FooterTrace R-3 必留 -->
+    <footer id="app-footer" class="app-footer" hidden>
+      <div class="app-footer__inner">
+        <span class="app-footer__item">
+          <span class="label">文档 hash</span>
+          <code id="footer-doc-hash">8f3a2b9c…</code>
+        </span>
+        <span class="app-footer__item">
+          <span class="label">Playbook</span>
+          <code id="footer-playbook">MSA v3.2</code>
+          <span class="badge badge--locked" title="R-8 已锁版本，不可修改">🔒 v3.2</span>
+        </span>
+        <span class="app-footer__item">
+          <span class="label">Trace</span>
+          <button class="link-btn" id="footer-trace-btn" title="查看完整 AuditTrace（不可删除，R-3）">ⓘ Trace</button>
+        </span>
+        <span class="app-footer__item app-footer__item--right">
+          <span class="env-tag">dev</span>
+          <span class="env-tag">tenant: t_abc123</span>
+        </span>
+      </div>
+    </footer>
+
+    <!-- Modal 容器（由 app.js 注入）-->
+    <div id="modal-root"></div>
+
+    <!-- Debug 面板（可隐藏）-->
+    <button id="debug-toggle" class="debug-toggle" title="打开 Mock API 调试面板">⚙️</button>
+    <aside id="debug-panel" class="debug-panel" hidden>
+      <div class="debug-panel__head">
+        <h3>Mock API 调试面板</h3>
+        <button id="debug-close" class="btn btn--ghost btn--sm">×</button>
+      </div>
+      <div class="debug-panel__body" id="debug-body">
+        <p class="debug-empty">路由变更时，Mock API 调用会记录在这里。</p>
+      </div>
+    </aside>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

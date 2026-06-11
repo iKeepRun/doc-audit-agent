@@ -2,7 +2,9 @@
   "permissions": {
     "allow": [
       "mcp__tavily__tavily_search",
-      "mcp__docs-langchain__search_docs_by_lang_chain"
+      "mcp__docs-langchain__search_docs_by_lang_chain",
+      "Bash(python -c ' *)",
+      "Bash(uv run *)"
     ]
   },
   "globalSettings": {

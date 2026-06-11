@@ -786,6 +786,8 @@ Step 4: succeeded → 显示 file_url (24h 过期)
 
 ## 10. 收口声明
 
+### 10.1 本文件交付范围（边界声明）
+
 - 本文件**不写代码**——只定组件 props / 端点契约 / 状态机约束 / 懒加载策略 / 错误码 → UI 映射
 - 本文件**不绑技术栈**——React / Vue / Svelte 等由 Lead 决定
 - 本文件**不引入新事实**——所有端点 / 字段 / 枚举 / 颜色 / 行为约束可追溯到 04 / 06 / 08 的具体章节
@@ -793,3 +795,118 @@ Step 4: succeeded → 显示 file_url (24h 过期)
 - 下游 11_联调 拿本文件 §0.1 端点对账 + §5.4 错误码映射 + §1.4 SSE 协议细节
 - **T2 范围明确** —— 不上传/解析（T1 范围）、不 5 动作 + 终签（T3 范围）；P-10 仅展示，不发起导出任务
 - **M-08 Reclassify 显示归 T2，行为归 T3** —— T2 调 `POST /risk-items/{id}/reclassify` 端点但不实现校验逻辑
+
+### 10.2 T2 端点对账表（16 端点 × 08 端点规范）
+
+> **硬约束来源**：08 API 规范 §3 + §6 SSE；用户原话「如果后端的当前版本没有实现的接口，你在前端直接标注'未开发'，不可以自行的伪造功能」。
+> **结论**：T2 范围**全部 16 个端点已在 08 API 规范 v1.0 中定义**——`🔴 未开发数 = 0`。
+> **实施建议**：09 阶段先 mock 所有 16 个端点（按 08 schema），后端实际实现进度不影响前端先行开发。
+
+| # | 端点 | 08 章节 | 上游规范 | 现状 | T2 用途 | 落地位置 |
+|---|---|---|---|---|---|---|
+| 1 | `GET /api/v1/reviews/{id}` | §S4-2 | ✅ 定义 | ✅ | P-05 顶部摘要 + P-07 顶部 | §1.2.1 + §2.2.1 |
+| 2 | `GET /api/v1/reviews` | §S4-3 | ✅ 定义 | ✅ | P-07 过滤辅助 | §2.2.1 |
+| 3 | `GET /api/v1/risk-items?review_id=...` | §S7-1 | ✅ 定义 | ✅ | P-07 中栏 Issue 列表 | §2.2.1 |
+| 4 | `GET /api/v1/risk-items/{id}` | §S7-2 | ✅ 定义 | ✅ | Issue 详情卡片 | §2.2.4 |
+| 5 | `POST /api/v1/risk-items/{id}/view` | §S7-3 | ✅ 定义 | ✅ | R-4 Accept 前置 | §2.2.1 |
+| 6 | `GET /api/v1/risk-items/{id}/rule-logic` | §S8-1 | ✅ 定义 | ✅ | **M-05 懒加载** | §3 全章 |
+| 7 | `GET /api/v1/documents/{id}/clauses` | §S3-4 | ✅ 定义 | ✅ | P-07 右栏原文 | §3.1.5 |
+| 8 | `GET /api/v1/reviews/{id}/trace` | §S5-1 | ✅ 定义 | ✅ | P-07 底部 ⓘ Trace | §4 AuditTrace |
+| 9 | `GET /api/v1/reviews/{id}/trace/sse` | §S5-2 | ✅ 定义 | ✅ | **P-05 SSE 实时推送** | §1.4 |
+| 10 | `GET /api/v1/agent-steps/{step_id}` | §S5-3 | ✅ 定义 | ✅ | LLMCallDrilldown | §1.2.4 |
+| 11 | `GET /api/v1/reviews/{id}/audit-summary` | §S5-4 | ✅ 定义 | ✅ | P-07 底部摘要 | §2.2.1 |
+| 12 | `GET /api/v1/exports` | §S10-3 | ✅ 定义 | ✅ | P-10 列表 | §4.4.2 |
+| 13 | `GET /api/v1/exports/{id}` | §S10-2 | ✅ 定义 | ✅ | P-10 行展开 | §4.4.3 |
+| 14 | `GET /api/v1/exports/{id}/status/stream` | §6 SSE | ✅ 定义 | ✅ | P-10 SSE 实时进度 | §4.4.4 |
+| 15 | `POST /api/v1/risk-items/{id}/reclassify` | §S7-5 | ✅ 定义 | ✅ | M-08 触发 | §2.2.4 |
+| 16 | `GET /api/v1/rule-logics/{rule_id}` | §S8-2 | ✅ 定义 | ✅ | M-05 备用入口 | §3.1.1 |
+
+**对账总结**：
+- ✅ = 08 规范已定义 + 06 boundary 数据流已规划 + 04 交互链路已蒸馏
+- 🔴 未开发 = 0
+- **唯一标注不确定性**：`POST /api/v1/reviews/{id}/cancel`（P-05 CancelButton）**未在 08 端点目录**——P-05 取消语义目前**仅靠 04 §3.1 隐式约束**（H-5 abort 由后端 cron 触发，前端不主动 abort）。该端点如未实现，前端 CancelButton 走 §5.2 替代方案：禁用按钮 + 提示"请联系 P-A"。
+
+### 10.3 P-06 失败聚合页 UI 归属说明（**跨 Teammate 协调点**）
+
+> P-06 失败聚合页（`/review/batch/:batchId/failures`）按 06 frontend_design §2.6 + 06 boundary §5.5 是 **T2 范围**（审核中链路的一部分），但本文件**不**展开其完整实现。
+>
+> 原因：P-06 与 P-05 共享 `<AgentStepTree>` + `<HeartbeatIndicator>` + SSE 协议，且 P-06 的失败明细面板（`<FailureCard>`）已在 06 §5.2 业务组件目录中**预声明**为公共组件。
+
+#### 10.3.1 T2 对 P-06 的 UI 责任
+
+| P-06 元素 | T2 责任 | 跨 Teammate 说明 |
+|---|---|---|
+| `<FailureCard>` 单份失败详情 | **T2 拥有**（同 `<TimelineSpan>` / `<AgentStepTree>`） | 与 P-05 `<AgentStepTree>` 共享子树渲染逻辑 |
+| `<BatchProgressMatrix>` 批量进度表格 | ❌ **不归 T2** — T1 范围 | 06 §5.2 已划归 T1；T2 仅复用组件**不**重新设计 |
+| Portfolio 表格行展开 | **T2 提供**：trace 链接 + LangSmith 引用渲染 | 行为（"重试"/"改人工"）归 T3 |
+| 失败聚合 SSE | **T2 协议对齐**（复用 P-05 SSE 规范） | 端点来自 S12 批量服务，**未在本表 16 端点内** |
+
+#### 10.3.2 P-06 涉及但**未在 16 端点对账表内**的端点
+
+| 端点 | 来源 | T2 处理 |
+|---|---|---|
+| `GET /api/v1/batches/{id}` | 08 §S12-2 | **T2 不直接调** — 仅作为路由参数来源；T1 拥有该端点 |
+| `GET /api/v1/batches/{id}/reviews` | boundary §5.5 | **T2 复用 P-07 Issue 列表组件** — 数据流走该端点，T2 不写新 service client |
+| `GET /api/v1/reviews/{id}/failure-detail` | boundary §5.5 | ⚠ **08 规范未明确定义** — T2 标注为**潜在未开发**；`<FailureCard>` 数据从 `GET /reviews/{id}` + `GET /reviews/{id}/trace` 拼装 |
+| `POST /api/v1/batches/{id}/pause` / `abort` | 08 §S12-3 / S12-4 | ❌ **T2 不发起** — 行为归 T3 范围；T2 仅在 P-06 失败聚合页显示链接 |
+
+#### 10.3.3 P-06 与 T2 三页的复用关系
+
+```
+P-05 审核中页（单份）
+    ├── 失败 → 弹 M-04 失败详情（共用 <FailureCard>）
+    └── 重试超限 → 跳 P-06
+
+P-06 失败聚合页（批量）              ◀── T2 部分负责（<FailureCard> + 失败 trace）
+    ├── 全部重试成功 → 跳 P-05（单份）  ◀── T1 范围（路由）
+    ├── 重试失败行 → 留 P-06
+    └── [导出失败报告] → 调 S10 Export ◀── T3 范围
+
+P-07 Issue 列表页（单份）            ◀── T2 全部负责
+    └── 单份失败 → 弹 M-04（共用 <FailureCard>）
+```
+
+**UI 归属结论**：
+- P-06 的 `<FailureCard>` + 失败明细 + trace 链接 = **T2 拥有**
+- P-06 的批量矩阵 / 暂停 / 重试按钮 = **T1 / T3 范围**（T2 不实现）
+- P-06 失败聚合 SSE 连接 = **T2 协议**（同 P-05 SSE）+ **T1 / T3 端点**
+
+### 10.4 与上游 4 份参考文档的引用关系
+
+> 本节明确每条结论可追溯到 4 份上游文档的**具体章节**——任何不在下表中的内容均不应出现在 T2 文件中。
+
+| 上游文档 | 关键章节 | 本文件落地位置 |
+|---|---|---|
+| **08 API 规范** v1.0 | §3 S4-2/S4-3/S5-1/S5-2/S5-3/S5-4/S7-1/S7-2/S7-3/S7-5/S8-1/S8-2/S3-4/S10-2/S10-3 + §6 SSE + §4 错误码 | §0.1 端点对账 + §1.4 SSE + §5.4 错误码 |
+| **06 frontend_design** v1.0 | §2.5 P-05 + §2.6 P-06 + §2.7 P-07 + §2.10 P-10 + §5.1/§5.2 组件目录 + §7.1 颜色 + §4 I-03/I-12 | §1 + §2 + §3 + §4 + §10.3 P-06 |
+| **06 boundary** v1.0 | §5.4 P-05 数据流 + §5.5 P-06 数据流 + §5.6 P-07 数据流 + §5.9 P-10 数据流 + §6.3 I-03/I-12 + §8.1/§8.2/§8.4 共享枚举 | §1.1 + §2.1 + §2.2 + §4.4 + §1.3 + §2.2.2 + §6.2 |
+| **04 langchain_hitl_arch** v1.0 | §5.2 LangSmith trace 字段 + §5.3 trace 树渲染 + §6 C-1~C-8（重点 **C-8** 前端不持任何业务状态） | §1.2.3 + §1.2.4 + §4.2 + §5.3 懒加载 |
+
+**C-8 落地清单**（04 §6 硬约束）：
+- ✅ §0.2 端点对账前置声明（C-8 → "前端不缓存业务数据"）
+- ✅ §5.3 懒加载策略 4 层级（C-8 → "按需拉，不预取"）
+- ✅ §3.2 M-05 3 步数据流**禁止**全量预取（C-8 → 选中才拉 rule-logic）
+- ✅ §1.4 SSE 协议（C-8 → 跨会话恢复由后端持久化 thread_id，前端不缓存）
+
+### 10.5 已知缺口（实施时需 Lead 协调）
+
+| 缺口 | 影响 | 建议协调方 |
+|---|---|---|
+| `POST /api/v1/reviews/{id}/cancel` **未在 08 端点目录** | P-05 CancelButton 行为未对齐 | Lead / 08 收口 |
+| `GET /api/v1/reviews/{id}/failure-detail` 08 未明确定义 | P-06 `<FailureCard>` 数据源需拼装 | Lead / 08 收口 |
+| P-06 失败聚合 SSE 端点路径 | P-06 实时进度缺失 | Lead / 边界规范收口 |
+| M-08 Reclassify modal 行为归 T3，**校验逻辑归谁**未明 | T2 显示与 T3 行为边界可能重叠 | Teammate 3 协调 |
+| P-05 `GET /risk-items?review_id=...&groupBy=severity`（boundary §5.4 建议） | 08 规范未确认该 groupBy 参数 | Lead / 08 收口 |
+
+### 10.6 T2 自检 Checklist（交给 Lead 收口）
+
+- [x] T2 范围明确（P-05 / P-07 / P-10 + P-06 部分）
+- [x] 16 端点全部对账（🔴 未开发 = 0）
+- [x] 6 态 RiskItemStatus + 3 色 Severity + 11 枚举 AgentStepType 全部对齐
+- [x] LangSmith 风格 AgentStepTree（不暴露 token/latency/modelVersion 数字）
+- [x] M-05 Rule Logic 懒加载强制展开（R-1 硬约束）
+- [x] P-10 SSE 进度 + 4 格式下载链接（仅展示不发起）
+- [x] 4 层级懒加载（路由 / 节点 / 数据 / 子组件）
+- [x] P-06 失败聚合页 UI 归属已声明（10.3 节）
+- [x] 与上游 4 份文档引用关系已建立（10.4 节）
+- [x] 不写代码 / 不绑技术栈 / 不引入新事实（10.1 节）

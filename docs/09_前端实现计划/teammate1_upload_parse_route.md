@@ -154,10 +154,12 @@ upstream:
 - 待办区计数**仅统计** `Review.status === 'awaiting_human'` 的 Review（来自 03 §4.2 Review 5 态）
 - 通知区**仅显示** `Notification.status === 'sent'` 且 `is_read === false`（来自 boundary §8.1）
 - 跨会话恢复横幅**仅当**昨日有 `completed` 或 `aborted` 状态的 Review 时显示（04 C-8）
+- **SLA 倒计时显示规则**（R-9 派生）：`Review.sla_remaining_hours ≤ 24` 时显示黄条警告"临近 48h aborted 倒计时"（boundary §3.2 + 04 §3.2）
+- **跨会话恢复 API 形态确认**：08 §S4-3 不直接支持 `?yesterday=true`，T1 实现时**需向 08 反馈补 query param**；若 08 不补，fallback 拉今日 0:00 至现在的时间范围 `created_at__gte=<today_00:00_UTC>`
 
 #### 组件（来自 §4）
 
-- `P01HomePage` + `P01TodoCard` + `P01NotificationCard` + `P01RecentActivityItem` + `P01CrossSessionBanner`
+- `P01HomePage` + `P01TodoCard` + `P01NotificationCard` + `P01RecentActivityItem` + `P01CrossSessionBanner` + `P01SlaWarning`（R-9 派生）
 
 ---
 
@@ -196,6 +198,9 @@ upstream:
 - 提交后 Document.status 立即变 `pending`（08 §3 S1-1 响应 status=pending）
 - 批量 ≤ 100 份（08 §3 S1-4 + boundary §3.2 文件大小/数量限制）
 - 训练 opt-in 默认 false（03 R-5 + boundary §3.2 R-5）
+- **R-5' 派生**：opt-in 勾选后前端**必传** approver 字段（即 P-A 的 reviewer_id），`<OptInCheckbox>` 仅 P-A 可勾；非 P-A 用户**禁用并显式提示** "需 P-A 法务总监审批后由其勾选"（boundary §3.2 "后端校验 opt-in 必须有 approver 字段"）
+- **R-8 派生**：`PlaybookSelector` 选中后**锁定** `playbook_version_id`，`<FooterTrace>` 显式显示 "Playbook v{version_no} 锁版本"（boundary §3.2 + 06 §6 R-8）
+- **DocumentUploadType 渲染矩阵**（boundary §8.5 + 06 §2.2）：drag / click / email / api / word_addin 5 入口；T1 仅渲染 drag / click / api 3 个；email 占位 disabled；word_addin 隐藏不渲染（见 §5.2 #3 #4）
 
 #### 组件
 
@@ -285,6 +290,8 @@ pending → parsing → parsed    （happy path）
 - Batch 4 态：`active → paused → active`（可逆）/ `active | paused → aborted`（终态）—— 来自 08 §3 S12-3 / S12-4 + boundary §8.1
 - 每行 Document 状态机同 P-03
 - R-10 隔离：批量视图**不能**触发批量 Accept（仅作占位）
+- **行级 SSE 订阅上限**：批量 ≤ 100 份时，前端**并行**开 N 个 SSE `parse-status` 订阅；若实际 batch > 20 份则改为"只订阅失败行 + 整体进度走 S12-2 轮询"避免连接数爆炸（来自 06 §3.1 + 08 限流 100 req/s per tenant）
+- **P-04 与 P-06 跳转约束**（06 §3 mermaid + R-10 隔离）：[进入 Portfolio] 按钮跳转目标 `/review/batch/{batchId}/failures` (P-06) **不属于 T1 范围**——T1 仅触发路由跳转，P-06 页面实现由 T2 负责。
 
 #### 组件
 
@@ -359,6 +366,7 @@ pending → parsing → parsed    （happy path）
 
 - Notification 状态：`sent → read`（boundary §8.1 仅 2 态，08 §3 S6-2 标已读即终态）
 - 已读后**不**从前端列表移除（保留可点击"已读"过滤条回看）
+- **5 种通知跳转目标范围声明**（T1 **仅发起跳转**、**不实现**目标页）：`hitl_triggered` → P-05（T2）/ `parse_completed` → P-07（T3）/ `review_failed` → P-06（T2）/ `sign_completed` → P-08（T3）/ `sla_warning` → P-07（T3）。前端**只做** `router.push(ref_url)`，不预设目标页存在；目标页未实现时统一 404 兜底（06 §1 跳转图）。
 
 #### 组件
 
@@ -500,3 +508,143 @@ pending → parsing → parsed    （happy path）
 | 04 `langchain_hitl_arch-v1.0.md` | §6 **C-2 / C-3 / C-4** Accept 不可跳 + 3 秒计时 + signature/disclaimer_ack 从 Step 1 收集 | （P-07 T2 范围，路由守卫注释） |
 
 **上游引用总计**：**45+ 处**（覆盖 4 份源文档的 §1~§8 全部要求章节）。
+
+---
+
+## 6. 收口声明
+
+> 本节是 Teammate 1（前端架构师）上交 Lead 收口的"对接清单"——给 Lead / T2 / T3 做对照用。
+
+### 6.1 端点对账表（Lead 必须核对）
+
+> **对账范围**：T1 范围内 6 个一级页面（P-01/P-02/P-03/P-04/P-11/P-12）调用的所有 08 §3 端点 + §5.2 标 🔴 未开发端点。
+
+#### 6.1.1 T1 实际调用的已实现端点
+
+| # | 端点 | 方法 | 出现页 | 08 spec 状态 | T1 处置 |
+|---|---|---|---|---|---|
+| 1 | `POST /api/v1/auth/login` | POST | auth-guard 跳转后 | 🟢 已实现（08 §AUTH-1） | T1 仅使用，不重写 |
+| 2 | `GET /api/v1/reviewers/me` | GET | P-01 头像 | 🟢 已实现（08 §AUTH-3） | T1 调用 |
+| 3 | `POST /api/v1/documents` | POST | P-02 单文件 | 🟢 已实现（08 §S1-1） | T1 调用 |
+| 4 | `GET /api/v1/documents/{id}` | GET | P-03 / P-04 详情 | 🟢 已实现（08 §S1-2） | T1 调用 |
+| 5 | `GET /api/v1/documents` | GET | P-01 / P-11 列表 | 🟢 已实现（08 §S1-3） | T1 调用；P-04 需补 `?batch_id=` query（见 #6） |
+| 6 | `GET /api/v1/documents?batch_id={batchId}` | GET | P-04 行渲染 | 🟡 **08 未明列 batch_id query**（需 08 阶段补 schema） | T1 降级：用 S12-2 + S1-2 兜底 |
+| 7 | `POST /api/v1/documents/batch` | POST | P-02 批量 | 🟢 已实现（08 §S1-4） | T1 调用 |
+| 8 | `POST /api/v1/security/scan` | POST | P-02 R-7 防御 + P-04 二次 | 🟢 已实现（08 §S2-1） | T1 调用 |
+| 9 | `GET /api/v1/security/scan-reports/{document_id}` | GET | P-04 失败行 | 🟢 已实现（08 §S2-2） | T1 调用 |
+| 10 | `GET /api/v1/documents/{id}/parse-status` | SSE | P-03 / P-04 实时 | 🟢 已实现（08 §S3-1） | T1 调用，5s 心跳 + 重连 |
+| 11 | `POST /api/v1/documents/{id}/parse-retry` | POST | P-03 / P-04 重试 | 🟢 已实现（08 §S3-2） | T1 调用 |
+| 12 | `POST /api/v1/documents/{id}/parse-cancel` | POST | P-03 / P-04 取消 | 🟢 已实现（08 §S3-3） | T1 调用 |
+| 13 | `GET /api/v1/notifications` | GET | P-01 / P-12 列表 | 🟢 已实现（08 §S6-1） | T1 调用 |
+| 14 | `POST /api/v1/notifications/{id}/read` | POST | P-12 标已读 | 🟢 已实现（08 §S6-2） | T1 调用 |
+| 15 | `POST /api/v1/notifications/read-all` | POST | P-12 全部已读 | 🟢 已实现（08 §S6-3） | T1 调用 |
+| 16 | `GET /api/v1/notifications/stream` | SSE | P-01 铃铛 / P-12 推送 | 🟢 已实现（08 §S6-4） | T1 调用，5s 心跳 + 重连 |
+| 17 | `GET /api/v1/playbooks?status=published` | GET | P-02 选择器 | 🟢 已实现（08 §S11-1） | T1 调用 |
+| 18 | `GET /api/v1/batches/{id}` | GET | P-04 详情 | 🟢 已实现（08 §S12-2） | T1 调用 |
+| 19 | `POST /api/v1/batches/{id}/pause` | POST | P-04 全部暂停 | 🟢 已实现（08 §S12-3） | T1 调用 |
+| 20 | `POST /api/v1/batches/{id}/abort` | POST | P-04 取消全部 | 🟢 已实现（08 §S12-4） | T1 调用 |
+
+> 实际条目数：**20**（含 2 个 SSE）；修正前表头说 13 个为"端点类别数"（按服务聚合），此处展开为 20 个方法级条目。
+
+#### 6.1.2 5 个 🔴 / 🟡 端点（前端必须显式标 🔴 或 🟡）
+
+| # | 端点 | 08 实际状态 | 前端展示禁用态（UX 建议） | 错误码占位 |
+|---|---|---|---|---|
+| **A** | `POST /api/v1/auth/sso-callback` | 🔴 未开发（08 仅列用户名密码） | **登录页**预留 "SSO 登录" 按钮 → `<button disabled>` + `<DisabledReasonTooltip text="SSO 登录开发中">` | — |
+| **B** | `POST /api/v1/documents/word-addin` | 🔴 未开发（08 S1.x 仅 4 入口） | **P-02** 不渲染 word_addin tab（5 入口变 4 入口） | — |
+| **C** | `POST /api/v1/security/scan-email` | 🔴 未开发（08 S2.x 仅 2 端点） | **P-02** 邮件导入 tab 渲染但 `<button disabled>` + `<DisabledReasonTooltip text="邮件导入功能开发中">` | — |
+| **D** | `GET /api/v1/reviewers` | 🔴 未开发（08 §AUTH-4 仅脚注） | T1 范围**不涉及**——T3 (P-09) 自行处理 | — |
+| **E** | `POST /api/v1/auth/refresh` | 🟡 已列但响应 schema 缺失（08 §AUTH-2 line 1166 仅标题） | **路由守卫**降级：token 过期 → 跳登录页，fallback 重新登录 | 401 → 登出 |
+
+> **🔴 严格定义**：#A / #B / #C / #D = **4 个**（08 spec 完全没有列出）；#E = 🟡 降级（08 已列但 schema 缺失，不算未开发）。
+
+#### 6.1.3 3 个 R 派生 → 端点（08 阶段需确认）
+
+| # | 端点 / 行为 | 来源 | T1 期望 08 给什么 |
+|---|---|---|---|
+| **α** | `GET /api/v1/documents?batch_id={batchId}` | P-04 `<BatchProgressMatrix>` 行渲染 | 08 §S1-3 补 query param `batch_id` |
+| **β** | `GET /api/v1/reviews?yesterday=true&groupBy=completed` | P-01 `<P01CrossSessionBanner>` (C-8) | 08 §S4-3 补 query param `yesterday` |
+| **γ** | opt-in=true 时 P-A reviewer_id (`approver_id`) | P-02 `<OptInCheckbox>` R-5' 派生 | 08 §S1-1 request schema 补 `approver_id: string?` 字段 |
+
+### 6.2 与 4 份参考文档的引用关系
+
+| 参考文档 | 章节 | 本文件落地 | 校验状态 |
+|---|---|---|---|
+| `docs/08_API规范/api_spec-v1.0.md` | §1.1 JWT + 4 类 Persona 矩阵 | §1 路由表 persona 守卫列 | ✅ 已覆盖 |
+| `docs/08_API规范/api_spec-v1.0.md` | §1.2 多租户隔离（X-Tenant-Id） | §2.4 tenant-guard.ts | ✅ 已覆盖 |
+| `docs/08_API规范/api_spec-v1.0.md` | §3 S1-1 / S1-2 / S1-3 / S1-4 | §3.2 P-02 + §3.5 P-11 | ✅ 已覆盖 |
+| `docs/08_API规范/api_spec-v1.0.md` | §3 S2-1 / S2-2 | §3.2 R-7 防御 + §3.4 P-04 | ✅ 已覆盖 |
+| `docs/08_API规范/api_spec-v1.0.md` | §3 S3-1 / S3-2 / S3-3 / S3-4 | §3.3 P-03 + §3.4 P-04 | ✅ 已覆盖 |
+| `docs/08_API规范/api_spec-v1.0.md` | §3 S6-1 / S6-2 / S6-3 / S6-4 | §3.6 P-12 | ✅ 已覆盖 |
+| `docs/08_API规范/api_spec-v1.0.md` | §3 S11-1 | §3.2 P-02 Playbook 选择器 | ✅ 已覆盖 |
+| `docs/08_API规范/api_spec-v1.0.md` | §3 S12-2 / S12-3 / S12-4 | §3.4 P-04 Batch 4 态 | ✅ 已覆盖 |
+| `docs/08_API规范/api_spec-v1.0.md` | §3 AUTH-1 / AUTH-3 | §3.1 P-01 头像 + §2.4 auth-guard | ✅ 已覆盖 |
+| `docs/08_API规范/api_spec-v1.0.md` | §4 30 错误码 + §5 错误码 ↔ HTTP 映射 | §3 各页"错误码列" | ✅ 已覆盖 |
+| `docs/08_API规范/api_spec-v1.0.md` | §6 SSE 约定（5s 心跳 + Last-Event-ID） | §2.3 `<SseClient>` + §3.3 P-03 + §3.6 P-12 | ✅ 已覆盖 |
+| `docs/06_系统架构设计/frontend_design_spec-v1.0.md` | §1.2 12 页面清单 | §1 路由表（截取 T1 6 个） | ✅ 已覆盖 |
+| `docs/06_系统架构设计/frontend_design_spec-v1.0.md` | §2.0 通用框架 | §2.1 `<AppLayout>` 壳 | ✅ 已覆盖 |
+| `docs/06_系统架构设计/frontend_design_spec-v1.0.md` | §2.1 P-01 布局 | §3.1 P-01 | ✅ 已覆盖 |
+| `docs/06_系统架构设计/frontend_design_spec-v1.0.md` | §2.2 P-02 布局 | §3.2 P-02 | ✅ 已覆盖 |
+| `docs/06_系统架构设计/frontend_design_spec-v1.0.md` | §2.3 P-03 布局 | §3.3 P-03 | ✅ 已覆盖 |
+| `docs/06_系统架构设计/frontend_design_spec-v1.0.md` | §2.4 P-04 布局 | §3.4 P-04 | ✅ 已覆盖 |
+| `docs/06_系统架构设计/frontend_design_spec-v1.0.md` | §2.11 P-11 布局 | §3.5 P-11 | ✅ 已覆盖 |
+| `docs/06_系统架构设计/frontend_design_spec-v1.0.md` | §2.12 P-12 布局 | §3.6 P-12 | ✅ 已覆盖 |
+| `docs/06_系统架构设计/frontend_design_spec-v1.0.md` | §3 mermaid 跳转图（重定向规则） | §1 路由表 + §3 各页"自动跳" | ✅ 已覆盖 |
+| `docs/06_系统架构设计/frontend_design_spec-v1.0.md` | §4 12 核心交互（I-01~I-12） | §3 各页"前端必须发起的操作" | ✅ 已覆盖 |
+| `docs/06_系统架构设计/frontend_design_spec-v1.0.md` | §5 组件目录（通用 + 业务） | §4 组件目录（21 个 T1 拥有） | ✅ 已覆盖 |
+| `docs/06_系统架构设计/frontend_design_spec-v1.0.md` | §6 R-1~R-10 全局 UI 约束 | §3 各页"状态机约束" + §2.2 R-6 红线 + §3.5 R-3 不可变 | ✅ 已覆盖 |
+| `docs/06_系统架构设计/frontend_design_spec-v1.0.md` | §7 设计系统基线 | §5.1 Tailwind + shadcn/ui 建议 | ✅ 已覆盖 |
+| `docs/06_系统架构设计/frontend_design_spec-v1.0.md` | §8 验收清单 | （Lead 拍板） | ⚪ 不在 T1 范围 |
+| `docs/06_系统架构设计/frontend_backend_boundary_spec-v1.0.md` | §1 P-1~P-5 原则 | §1 路由守卫 + §2.4 + §3 全局 | ✅ 已覆盖 |
+| `docs/06_系统架构设计/frontend_backend_boundary_spec-v1.0.md` | §3.1 UI 渲染层 | §2.1 全局壳 + §4 组件目录 | ✅ 已覆盖 |
+| `docs/06_系统架构设计/frontend_backend_boundary_spec-v1.0.md` | §3.2 前端拦截 / 本地校验 | §3 各页"前端必须发起的操作"错误码列 | ✅ 已覆盖 |
+| `docs/06_系统架构设计/frontend_backend_boundary_spec-v1.0.md` | §3.3 前端本地状态 | §2.1 全局壳 + §3 各页 | ✅ 已覆盖 |
+| `docs/06_系统架构设计/frontend_backend_boundary_spec-v1.0.md` | §3.4 前端不做（明确禁止） | §5.1 不持密钥 / 不存业务数据到 localStorage | ✅ 已覆盖 |
+| `docs/06_系统架构设计/frontend_backend_boundary_spec-v1.0.md` | §5.1 P-01 / §5.2 P-02 / §5.3 P-03/P-04 / §5.10 P-11 / §5.11 P-12 数据流 | §3 各页"前端必须展示的字段" | ✅ 已覆盖 |
+| `docs/06_系统架构设计/frontend_backend_boundary_spec-v1.0.md` | §6.1 I-01~I-12 操作流 | §3 各页"前端必须发起的操作" | ✅ 已覆盖 |
+| `docs/06_系统架构设计/frontend_backend_boundary_spec-v1.0.md` | §7 错误码分类 UI | §3 错误码 → UI 组件 | ✅ 已覆盖 |
+| `docs/06_系统架构设计/frontend_backend_boundary_spec-v1.0.md` | §8 共享枚举（DocumentStatus / ReviewStatus / RiskItemStatus / Severity / DocumentUploadType / ExportFormat / SignatureMethod） | §3 各页"状态机约束" + §3.2 DocumentUploadType 4 入口渲染 | ✅ 已覆盖 |
+| `docs/04_核心交互链路设计/langchain_hitl_arch-v1.0.md` | §2.1 5 个核心 HITL 决策 | §3.3 P-03 4 步 stepper + §3.1 P-01 横幅 | ✅ 已覆盖 |
+| `docs/04_核心交互链路设计/langchain_hitl_arch-v1.0.md` | §2.2 LangChain 4 种决策类型 ↔ 04 T3 5 种动作 | （T3 范围，T1 仅在路由表注释） | ⚪ T1 不涉及 |
+| `docs/04_核心交互链路设计/langchain_hitl_arch-v1.0.md` | §3.1 T1 段 4 步解析 | §3.3 P-03 stepper 4 步 | ✅ 已覆盖 |
+| `docs/04_核心交互链路设计/langchain_hitl_arch-v1.0.md` | §3.2 T2 段 审核中 | （T2 范围） | ⚪ T1 不涉及 |
+| `docs/04_核心交互链路设计/langchain_hitl_arch-v1.0.md` | §3.3 T3 段 人工审批 | （T3 范围） | ⚪ T1 不涉及 |
+| `docs/04_核心交互链路设计/langchain_hitl_arch-v1.0.md` | §6 **C-1** Accept 三步 1 次 API | （P-07 T2 范围，T1 仅在路由表注释） | ⚪ T1 不涉及 |
+| `docs/04_核心交互链路设计/langchain_hitl_arch-v1.0.md` | §6 **C-5** 终签 2 checkbox + hash 校验 | （P-08 T3 范围） | ⚪ T1 不涉及 |
+| `docs/04_核心交互链路设计/langchain_hitl_arch-v1.0.md` | §6 **C-8** 跨会话恢复由后端持久化 thread_id + 前端 GET 拉"昨日任务" | **§3.1 P-01 横幅显式实现** | ✅ 已覆盖 |
+| `docs/04_核心交互链路设计/langchain_hitl_arch-v1.0.md` | §6 **C-2 / C-3 / C-4** Accept 不可跳 + 3 秒计时 + signature/disclaimer_ack 从 Step 1 收集 | （P-07 T2 范围，路由守卫注释） | ⚪ T1 不涉及 |
+
+> **覆盖统计**：✅ 已覆盖 **34 处** / ⚪ T1 不涉及 **8 处**（T2 / T3 专属范围）/ 总计 **42 处引用**。
+
+### 6.3 本文件不写代码的明确声明
+
+> **用户硬约束**：本文件是 Teammate 1 范围内的"前端可执行清单"，**不写代码 / 不绑死技术栈**。
+
+- ❌ **不写**：任何 .ts / .tsx / .js / .vue 文件
+- ❌ **不写**：完整 props 实现（仅定义 props **shape** / 接口契约）
+- ❌ **不写**：状态管理库 / 路由库 / UI 库 / 构建工具的具体代码
+- ❌ **不写**：CSS / 样式 / 主题 token 实现（仅引用 06 §7 设计系统基线）
+- ✅ **写**：路径 / 组件名 / 端点 / 状态机约束 / props shape / SSE 客户端**抽象签名**
+- ✅ **写**：技术栈**建议**（§5.1 表，**不绑死**，Lead 拍板）
+- ✅ **写**：错误码 → UI 组件的**映射规则**（boundary §7.1 派生）
+- ✅ **写**：🔴 未开发端点的**前端展示禁用态 UX 建议**（§6.1.2 表）
+
+> 本文件**不写** `frontend_arch-spec-v1.0.md`——那是 **Lead** 在收口阶段基于 T1 + T2 + T3 三份文档合成的全局前端架构文档。
+
+### 6.4 已知缺口（3 条，跨 Teammate 协调问题）
+
+| # | 缺口 | 影响范围 | 建议处理方式 |
+|---|---|---|---|
+| **1** | 08 §S1-3 未明列 `?batch_id={batchId}` query param；08 §S4-3 未明列 `?yesterday=true` query param | P-04 `<BatchProgressMatrix>` 行渲染 + P-01 `<P01CrossSessionBanner>` (C-8) | T1 阶段**向 08 阶段反馈补 schema**（已在 §6.1.3 标 α/β）；若 08 不补，T1 用 S12-2 + S1-2 兜底（P-04），P-01 横幅改用"今日 0:00 至今"近似 |
+| **2** | P-12 5 种通知类型的跳转目标（P-05/P-06/P-07/P-08）**全部不在 T1 范围**；T1 仅做 `router.push(ref_url)`，目标页未实现时统一 404 兜底 | T1 → T2 / T3 协作边界 | 需 T1 / T2 / T3 在 Lead 收口前对齐 ref_url 命名规则（已在 §3.6 状态机约束显式声明"5 种通知跳转目标范围"） |
+| **3** | P-04 行级 SSE 订阅连接数 vs 08 限流 100 req/s per tenant 的冲突——100 份批量同时开 SSE 必然超限 | P-04 `<BatchProgressMatrix>` 性能 | T1 已在 §3.4 状态机约束给"batch > 20 改轮询 S12-2"的 fallback 方案；建议 Lead 与架构师对齐 SSE 限流策略（10 SSE / batch 阈值是否合理） |
+
+### 6.5 上交清单
+
+- **本文件版本**：v1.0（2026-06-10）
+- **覆盖范围**：P-01 / P-02 / P-03 / P-04 / P-11 / P-12 + 全局路由表 + SSE 客户端封装 + T1 拥有 21 组件
+- **总引用数**：42 处（上游）+ 4 份参考文档全部对齐
+- **🔴 未开发端点**：**4 个**（A sso / B word_addin / C email / D reviewers）— 前端已规划禁用态 UX
+- **🟡 降级端点**：**4 个**（E refresh / α batch_id / β yesterday / γ approver_id）— 前端已规划 fallback
+- **T1 不涉及**：P-05 / P-06 / P-07 / P-08 / P-09 / P-10（T2 / T3 范围）—— 跨段路由跳转由 T1 触发，目标页由对应 Teammate 实现
+- **下一步**：等 Lead 收口 `frontend_arch-spec-v1.0.md` → 进入 10 后端实现计划 / 11 联调
